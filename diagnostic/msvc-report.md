@@ -34,6 +34,8 @@ The correct result is `actual=65535 expected=65535` and exit code 0. Both MSVC 1
 
 The source initializes both members of each aggregate. The first selection should choose 65535 over 1. The second should choose 65535 over 0. The wrong value depends on stack placement.
 
+As a cross-check, Apple Clang 21.0.0 on arm64 compiled this source with `-std=c++17 -O2 -fsanitize=undefined -fno-sanitize-recover=all` and produced the expected result without a sanitizer diagnostic.
+
 ## Versions and environment
 
 The reduced source fails with MSVC 19.52.37029.0 and 19.53.36930.0 preview, both x64, on Visual Studio Enterprise 2026 18.12.12412.261 Windows Server 2025 GitHub Actions runners. The original YARPGen unit test also fails with 19.53 preview. The exact `cl /Bv` outputs and preprocessed repros from both toolsets are attached.
