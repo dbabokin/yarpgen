@@ -1,170 +1,50 @@
-name: Build YARPGen and generate sample tests
-
-on: [push, pull_request, workflow_dispatch]
-
-permissions: read-all
+name: Diagnose Windows reduction test
+on:
+  push:
+    branches:
+      - codex/diagnose-windows-reduction-20261201
+permissions:
+  contents: read
 
 jobs:
-  build-and-run-lin:
-    runs-on: ubuntu-latest
-
-    steps:
-    - uses: actions/checkout@v7
-    - name: Check environment
-      run: |
-        cat /proc/cpuinfo
-    - name: configure and build
-      run: |
-        mkdir build && cd build
-        cmake -DCMAKE_BUILD_TYPE=Release ..
-        make -j4
-    - name: run tests
-      run: |
-        build/type_test
-        build/data_test
-        build/expr_test
-        build/gen_test
-    - name: generate cpp tests
-      run: |
-        mkdir tests-cpp && cd tests-cpp
-        for i in {0..9}
-        do
-          mkdir "$i" && cd "$i"
-          ../../build/yarpgen --std=c++
-          cd ..
-        done
-    - name: generate sycl tests
-      run: |
-        mkdir tests-sycl && cd tests-sycl
-        for i in {0..9}
-        do
-          mkdir "$i" && cd "$i"
-          ../../build/yarpgen --std=sycl
-          cd ..
-        done
-    - name: generate ispc tests
-      run: |
-        mkdir tests-ispc && cd tests-ispc
-        for i in {0..10}
-        do
-          mkdir "$i" && cd "$i"
-          ../../build/yarpgen --std=ispc
-          cd ..
-        done
-    - name: Upload cpp tests
-      uses: actions/upload-artifact@v7
-      with:
-        name: tests-cpp-lin
-        path: tests-cpp
-    - name: Upload sycl tests
-      uses: actions/upload-artifact@v7
-      with:
-        name: tests-sycl-lin
-        path: tests-sycl
-    - name: Upload ispc tests
-      uses: actions/upload-artifact@v7
-      with:
-        name: tests-ispc-lin
-        path: tests-ispc
-
-  build-and-run-mac:
-    runs-on: macos-latest
-
-    steps:
-    - uses: actions/checkout@v7
-    - name: Check environment
-      run: |
-        sysctl -n machdep.cpu.brand_string
-    - name: configure and build
-      run: |
-        mkdir build && cd build
-        cmake -DCMAKE_BUILD_TYPE=Release ..
-        make -j4
-    - name: run tests
-      run: |
-        build/type_test
-        build/data_test
-        build/expr_test
-        build/gen_test
-    - name: generate cpp tests
-      run: |
-        mkdir tests-cpp && cd tests-cpp
-        for i in {0..9}
-        do
-          mkdir "$i" && cd "$i"
-          ../../build/yarpgen --std=c++
-          cd ..
-        done
-    - name: generate sycl tests
-      run: |
-        mkdir tests-sycl && cd tests-sycl
-        for i in {0..9}
-        do
-          mkdir "$i" && cd "$i"
-          ../../build/yarpgen --std=sycl
-          cd ..
-        done
-    - name: generate ispc tests
-      run: |
-        mkdir tests-ispc && cd tests-ispc
-        for i in {0..10}
-        do
-          mkdir "$i" && cd "$i"
-          ../../build/yarpgen --std=ispc
-          cd ..
-        done
-    - name: Upload cpp tests
-      uses: actions/upload-artifact@v7
-      with:
-        name: tests-cpp-mac
-        path: tests-cpp
-    - name: Upload sycl tests
-      uses: actions/upload-artifact@v7
-      with:
-        name: tests-sycl-mac
-        path: tests-sycl
-    - name: Upload ispc tests
-      uses: actions/upload-artifact@v7
-      with:
-        name: tests-ispc-mac
-        path: tests-ispc
-
-  build-and-run-win:
+  test:
     runs-on: windows-latest
-
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [original, previous-multiply, probes, trace, unoptimized, activate-union]
     steps:
-    - uses: actions/checkout@v7
-    - name: Check environment
-      shell: pwsh
-      run: |
-        Get-CimInstance Win32_Processor |
-          Select-Object Caption, DeviceID, Name, NumberOfCores, MaxClockSpeed, Status |
-          Format-List
-    - name: configure and build
-      shell: cmd
-      run: |
-        cmake -S . -B build -DCMAKE_BUILD_TYPE=Release || exit /b 1
-        cmake --build build -j4 --config Release || exit /b 1
-    - name: run tests
-      shell: cmd
-      run: |
-        cd build\Release || exit /b 1
-        type_test.exe || exit /b 1
-        data_test.exe || exit /b 1
-        expr_test.exe || exit /b 1
-        gen_test.exe || exit /b 1
-    - name: generate cpp tests
-      shell: cmd
-      run: |
-        mkdir tests-cpp && cd tests-cpp
-        ..\build\Release\yarpgen.exe --std=c++
-    - name: generate sycl tests
-      shell: cmd
-      run: |
-        mkdir tests-sycl && cd tests-sycl
-        ..\build\Release\yarpgen.exe --std=sycl
-    - name: generate ispc tests
-      shell: cmd
-      run: |
-        mkdir tests-ispc && cd tests-ispc
-        ..\build\Release\yarpgen.exe --std=ispc
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare variant
+        shell: pwsh
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          if ($env:VARIANT -eq 'previous-multiply') {
+            git restore --source=1adb290f453505838f3aa33dc571f292b0c1810f -- src/ir_value.cpp
+          }
+          if ($env:VARIANT -in @('probes','trace')) {
+            python diagnostic/trace_windows.py . $env:VARIANT
+          }
+          if ($env:VARIANT -eq 'activate-union') {
+            python diagnostic/activate_union.py
+          }
+      - name: Configure and build
+        shell: pwsh
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          $flags = @()
+          if ($env:VARIANT -eq 'unoptimized') {
+            $flags += '-DCMAKE_CXX_FLAGS_RELEASE=/Od /DNDEBUG'
+          }
+          cmake -S . -B build @flags
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build --config Release --target expr_test --parallel 4
+      - name: Run expr_test
+        shell: cmd
+        run: build\Release\expr_test.exe
