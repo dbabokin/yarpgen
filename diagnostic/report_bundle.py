@@ -1,5 +1,6 @@
 """Capture MSVC version, preprocessing, and both optimization results for a report."""
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -9,11 +10,12 @@ from toolsets import OUT, installations, tool_env
 
 
 root = Path(__file__).resolve().parents[1]
-out = root / "build" / "msvc-report"
+minor = int(os.environ.get("MSVC_TOOLSET_MINOR", "52"))
+out = root / "build" / f"msvc-report-14.{minor}"
 out.mkdir(parents=True, exist_ok=True)
 OUT.mkdir(exist_ok=True)
 tool = next(
-    item for item in reversed(installations()) if item[0][:2] == (14, 52)
+    item for item in reversed(installations()) if item[0][:2] == (14, minor)
 )
 _, _, compiler = tool
 environment = tool_env(tool)
@@ -60,6 +62,6 @@ for source in ("repro.cpp", "repro.i"):
         }
         (out / f"version-{optimization}.txt").write_text(version_output)
         (out / executable).unlink()
-        if not valid:
-            raise RuntimeError(f"The expected compiler difference did not reproduce for {source} /{optimization}")
 (out / "results.json").write_text(json.dumps(results, indent=2))
+if minor == 52 and not all(result["verified"] for result in results.values()):
+    raise RuntimeError("The expected 19.52 compiler difference did not reproduce")

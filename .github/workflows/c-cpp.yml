@@ -19,8 +19,32 @@ jobs:
         with:
           name: msvc-report-repro
           path: |
-            build/msvc-report/repro.cpp
-            build/msvc-report/repro.i
-            build/msvc-report/results.json
-            build/msvc-report/version-O2.txt
+            build/msvc-report-14.52/repro.cpp
+            build/msvc-report-14.52/repro.i
+            build/msvc-report-14.52/results.json
+            build/msvc-report-14.52/version-O2.txt
+          retention-days: 21
+  preview:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install MSVC preview
+        shell: pwsh
+        run: ./diagnostic/ensure_preview.ps1
+      - name: Check reduced source and preprocessed source with MSVC preview
+        env:
+          MSVC_TOOLSET_MINOR: "53"
+        run: python diagnostic/report_bundle.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: msvc-preview-repro
+          path: |
+            build/msvc-report-14.53/repro.cpp
+            build/msvc-report-14.53/repro.i
+            build/msvc-report-14.53/results.json
+            build/msvc-report-14.53/version-O2.txt
           retention-days: 21
