@@ -16,7 +16,7 @@ CMAKE = '''
 if(MSVC)
     file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/reduction-listing")
     set_property(SOURCE expr.cpp APPEND PROPERTY COMPILE_OPTIONS
-        "/FAcs" "/Fa${CMAKE_BINARY_DIR}/reduction-listing/expr.asm")
+        "/FAcs" "/Fareduction-expr.asm")
 endif()
 '''
 
@@ -78,13 +78,17 @@ def excerpts(text):
 def collect(root, build):
     out = build / "reduction-listing"
     asm = out / "expr.asm"
-    listing = read_text(asm)
-    excerpt = excerpts(listing)
-    (out / "max-excerpt.txt").write_text(excerpt, encoding="utf-8")
-    print(f"Assembly listing: {asm} ({asm.stat().st_size:,} bytes)")
-    print(excerpt[:18000] if excerpt else "No source anchors matched; inspect full expr.asm.")
-    if len(excerpt) > 18000:
-        print("Full excerpt is in max-excerpt.txt.")
+    out.mkdir(parents=True, exist_ok=True)
+    matches = [p for p in root.rglob("reduction-expr.asm") if out not in p.parents]
+    if matches:
+        shutil.copy2(matches[0], asm)
+    if asm.exists():
+        listing = read_text(asm)
+        excerpt = excerpts(listing)
+        (out / "max-excerpt.txt").write_text(excerpt, encoding="utf-8")
+        print(f"Assembly listing: {asm} ({asm.stat().st_size:,} bytes)")
+    else:
+        print("Collecting the compiled object directly.")
     shutil.copy2(root / "src" / "expr.cpp", out / "expr.cpp")
     objects = [obj for obj in build.rglob("expr.obj")
                if "release" in [part.casefold() for part in obj.parts] and out not in obj.parents]
