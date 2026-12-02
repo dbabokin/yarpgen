@@ -142,6 +142,32 @@ def candidates(s):
         if t != s:
             yield name, t
 
+    # Simplifications for the already reduced, defined 24-byte aggregate case.
+    if "struct V" in s:
+        yield from edit("drop unused count", "V inc, int count)", "V inc)")
+        if "V inc, int count)" in s:
+            yield "drop count and argument", s.replace("V inc, int count)", "V inc)").replace(", 2);", ");")
+        yield from edit("compare fields directly", "smaller(a, b) ? b : a", "a.n < b.n ? b : a")
+        yield from edit("drop comparison helper", "bool smaller(V a, V b) { return a.n < b.n; }\n", "")
+        yield from edit("update numeric field", "p = {8, (p.n * inc.n) & 65535, 0};", "p.n = (p.n * inc.n) & 65535;")
+        yield from edit("use direct lane value", "p = {8, (p.n * inc.n) & 65535, 0};", "p.n = 65535;")
+        yield from edit("drop selected local", "V selected = max(left, right);\n    return selected.n;", "return max(left, right).n;")
+        yield from edit("drop right local", "V left = p, right = s;", "V left = p;")
+        if "V left = p, right = s;" in s:
+            yield "use source argument", s.replace("V left = p, right = s;", "V left = p;").replace("max(left, right)", "max(left, s)")
+        yield from edit("omit status field", "unsigned tag; unsigned long long n; unsigned status;", "unsigned tag; unsigned long long n;")
+        if "unsigned tag; unsigned long long n; unsigned status;" in s:
+            yield "omit status and initializers", (s.replace("unsigned tag; unsigned long long n; unsigned status;", "unsigned tag; unsigned long long n;")
+                 .replace("{8, 1, 0}", "{8, 1}").replace("{8, 0, 0}", "{8, 0}")
+                 .replace("{8, inc, 0}", "{8, inc}").replace("{8, (p.n * inc.n) & 65535, 0}", "{8, (p.n * inc.n) & 65535}"))
+        if "unsigned tag; unsigned long long n; unsigned status;" in s:
+            yield "retain only numeric field", (s.replace("unsigned tag; unsigned long long n; unsigned status;", "unsigned long long n;")
+                 .replace("{8, 1, 0}", "{1}").replace("{8, 0, 0}", "{0}")
+                 .replace("{8, inc, 0}", "{inc}").replace("{8, (p.n * inc.n) & 65535, 0}", "{(p.n * inc.n) & 65535}"))
+        yield from edit("drop volatile input", "volatile unsigned inc = 65535;", "unsigned inc = 65535;")
+        yield from edit("drop volatile with constexpr input", "volatile unsigned inc = 65535;", "constexpr unsigned inc = 65535;")
+        yield from edit("return value directly", "return selected.n;", "return max(left, right).n;")
+
     # No deletion touches initialization of a subsequently-read object. Each arithmetic
     # reduction below either preserves the reference answer or is rejected by /Od.
     yield from regex("drop source comments", r"(?m)^//[^\n]*\n", "")

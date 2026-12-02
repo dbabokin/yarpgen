@@ -1,39 +1,22 @@
-name: Test newer MSVC and reduce the x64 optimizer case
+name: Minimize confirmed MSVC optimizer case
 on:
   push:
     branches: [codex/diagnose-windows-reduction-20261201]
 permissions:
   contents: read
 jobs:
-  preview:
-    runs-on: windows-latest
-    timeout-minutes: 27
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Select newest x64 MSVC, installing the optional preview if needed
-        run: ./diagnostic/ensure_preview.ps1
-      - name: Test original reproducer and optimized YARPGen
-        run: python diagnostic/toolsets.py compare
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: newer-toolsets
-          path: toolset-results/*/*
-          retention-days: 21
   reduce:
     runs-on: windows-latest
-    timeout-minutes: 14
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Minimize against failing 19.52 x64, using Od as a control
-        run: python diagnostic/toolsets.py reduce --out build/reduced --seconds 230 --jobs 3
+      - name: Minimize the confirmed case under MSVC 19.52
+        run: python diagnostic/toolsets.py reduce --source diagnostic/seed-reduced.cpp --out build/reduced --seconds 230 --jobs 3
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: reduced-msvc-case
+          name: minimized-msvc-case
           path: build/reduced/
           retention-days: 21
