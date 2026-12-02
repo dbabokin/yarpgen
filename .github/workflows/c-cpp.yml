@@ -1,61 +1,26 @@
-name: Capture optimized maximum selection
+name: Check installed MSVC versions
 on:
   push:
     branches: [codex/diagnose-windows-reduction-20261201]
 permissions:
   contents: read
 jobs:
-  pure:
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Compare standalone cases at O2 and Od
-        run: python diagnostic/standalone_matrix.py
-      - uses: actions/upload-artifact@v7
-        with:
-          name: standalone-codegen
-          path: compiler-output/
-          retention-days: 7
-  generator:
-    runs-on: windows-latest
-    timeout-minutes: 10
+  toolsets:
     strategy:
       fail-fast: false
       matrix:
-        variant: [original, original-listing, traced-listing]
+        image: [windows-latest, windows-2025]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Prepare variant
-        shell: pwsh
-        env:
-          VARIANT: ${{ matrix.variant }}
-        run: |
-          if ($env:VARIANT -eq 'traced-listing') {
-            python diagnostic/trace_windows.py . trace
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          if ($env:VARIANT -like '*-listing') {
-            python diagnostic/listing.py prepare
-          }
-      - name: Build
-        shell: cmd
-        run: |
-          cmake -S . -B build || exit /b 1
-          cmake --build build --config Release --target expr_test --parallel 4 || exit /b 1
-      - name: Run expr_test
-        shell: cmd
-        run: build\Release\expr_test.exe
-      - name: Extract compiler output
-        if: ${{ !cancelled() }}
-        run: python diagnostic/listing.py collect
+      - name: Test installed compilers and run YARPGen on newest
+        run: python diagnostic/toolsets.py compare
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: always()
         with:
-          name: reduction-${{ matrix.variant }}
-          path: build/reduction-listing/
-          retention-days: 7
+          name: toolsets-${{ matrix.image }}
+          path: toolset-results/*/*
+          retention-days: 14
