@@ -5,12 +5,13 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from toolsets import installations, tool_env
+from toolsets import OUT, installations, tool_env
 
 
 root = Path(__file__).resolve().parents[1]
 out = root / "build" / "msvc-report"
 out.mkdir(parents=True, exist_ok=True)
+OUT.mkdir(exist_ok=True)
 tool = next(
     item for item in reversed(installations()) if item[0][:2] == (14, 52)
 )
