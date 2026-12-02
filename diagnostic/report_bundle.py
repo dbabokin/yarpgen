@@ -11,10 +11,11 @@ from toolsets import installations, tool_env
 root = Path(__file__).resolve().parents[1]
 out = root / "build" / "msvc-report"
 out.mkdir(parents=True, exist_ok=True)
-compiler_version, _, compiler = next(
+tool = next(
     item for item in reversed(installations()) if item[0][:2] == (14, 52)
 )
-environment = tool_env((compiler_version, compiler.parents[6], compiler))
+_, _, compiler = tool
+environment = tool_env(tool)
 shutil.copy2(root / "diagnostic/msvc_report_repro.cpp", out / "repro.cpp")
 
 
