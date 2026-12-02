@@ -1,4 +1,4 @@
-name: Diagnose Windows reduction test
+name: Isolate maximum selection on Windows
 on:
   push:
     branches:
@@ -13,38 +13,58 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [original, previous-multiply, probes, trace, unoptimized, activate-union]
+        variant: [asm-original, asm-traced, trace-choice, const-ref, if-return, reference-result]
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
           persist-credentials: false
       - name: Prepare variant
         shell: pwsh
         env:
           VARIANT: ${{ matrix.variant }}
         run: |
-          if ($env:VARIANT -eq 'previous-multiply') {
-            git restore --source=1adb290f453505838f3aa33dc571f292b0c1810f -- src/ir_value.cpp
+          if ($env:VARIANT -in @('asm-traced','trace-choice')) {
+            python diagnostic/trace_windows.py . trace
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          if ($env:VARIANT -in @('probes','trace')) {
-            python diagnostic/trace_windows.py . $env:VARIANT
-          }
-          if ($env:VARIANT -eq 'activate-union') {
-            python diagnostic/activate_union.py
-          }
-      - name: Configure and build
-        shell: pwsh
-        env:
-          VARIANT: ${{ matrix.variant }}
-        run: |
-          $flags = @()
-          if ($env:VARIANT -eq 'unoptimized') {
-            $flags += '-DCMAKE_CXX_FLAGS_RELEASE=/Od /DNDEBUG'
-          }
-          cmake -S . -B build @flags
+          python diagnostic/max_variants.py $env:VARIANT
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build build --config Release --target expr_test --parallel 4
+          if ($env:VARIANT -eq 'asm-original') {
+            Add-Content src/CMakeLists.txt 'add_executable(standalone_max ../diagnostic/repro_max.cpp)'
+            Add-Content src/CMakeLists.txt 'target_compile_features(standalone_max PRIVATE cxx_std_17)'
+          }
+          if ($env:VARIANT -like 'asm-*') {
+            python diagnostic/listing.py prepare
+          }
+      - name: Build Release
+        shell: cmd
+        run: |
+          cmake -S . -B build || exit /b 1
+          cmake --build build --config Release --parallel 4 || exit /b 1
       - name: Run expr_test
         shell: cmd
         run: build\Release\expr_test.exe
+      - name: Check other test binaries
+        if: success()
+        shell: cmd
+        run: |
+          build\Release\type_test.exe >NUL || exit /b 1
+          build\Release\data_test.exe >NUL || exit /b 1
+          build\Release\gen_test.exe >NUL || exit /b 1
+      - name: Collect compiler listing
+        if: ${{ !cancelled() && startsWith(matrix.variant, 'asm-') }}
+        shell: pwsh
+        run: python diagnostic/listing.py collect
+      - name: Preserve compiler output
+        if: ${{ !cancelled() && startsWith(matrix.variant, 'asm-') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: reduction-${{ matrix.variant }}
+          path: build/reduction-listing/
+          retention-days: 7
+      - name: Test standalone aggregate example
+        if: ${{ !cancelled() && matrix.variant == 'asm-original' }}
+        shell: cmd
+        run: |
+          build\Release\standalone_max.exe
+          build\Release\standalone_max.exe --trace
