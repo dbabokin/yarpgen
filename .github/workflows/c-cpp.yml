@@ -1,22 +1,26 @@
-name: Minimize confirmed MSVC optimizer case
+name: Prepare MSVC compiler bug report
 on:
   push:
     branches: [codex/diagnose-windows-reduction-20261201]
 permissions:
   contents: read
 jobs:
-  reduce:
+  report:
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Minimize the confirmed case under MSVC 19.52
-        run: python diagnostic/toolsets.py reduce --source diagnostic/reduced2.cpp --out build/reduced --seconds 230 --jobs 3
+      - name: Verify source and preprocessed source with MSVC 19.52
+        run: python diagnostic/report_bundle.py
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: minimized-msvc-case-2
-          path: build/reduced/
+          name: msvc-report-repro
+          path: |
+            build/msvc-report/repro.cpp
+            build/msvc-report/repro.i
+            build/msvc-report/results.json
+            build/msvc-report/version-O2.txt
           retention-days: 21
