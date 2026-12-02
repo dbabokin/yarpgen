@@ -147,6 +147,13 @@ def candidates(s):
         yield from edit("drop unused count", "V inc, int count)", "V inc)")
         if "V inc, int count)" in s:
             yield "drop count and argument", s.replace("V inc, int count)", "V inc)").replace(", 2);", ");")
+        if "V p, V s, V inc)" in s:
+            yield "drop unused increment", (s.replace("V p, V s, V inc)", "V p, V s)")
+                .replace("    unsigned inc = 65535;\n", "")
+                .replace("{8, 0}, {8, inc});", "{8, 0});"))
+        if "V p, V s, V inc)" in s and "    unsigned inc = 65535;\n" in s:
+            yield "inline increment constant", (s.replace("    unsigned inc = 65535;\n", "")
+                .replace("{8, inc}", "{8, 65535}"))
         yield from edit("compare fields directly", "smaller(a, b) ? b : a", "a.n < b.n ? b : a")
         yield from edit("drop comparison helper", "bool smaller(V a, V b) { return a.n < b.n; }\n", "")
         yield from edit("update numeric field", "p = {8, (p.n * inc.n) & 65535, 0};", "p.n = (p.n * inc.n) & 65535;")
@@ -167,6 +174,19 @@ def candidates(s):
         yield from edit("drop volatile input", "volatile unsigned inc = 65535;", "unsigned inc = 65535;")
         yield from edit("drop volatile with constexpr input", "volatile unsigned inc = 65535;", "constexpr unsigned inc = 65535;")
         yield from edit("return value directly", "return selected.n;", "return max(left, right).n;")
+        yield from edit("remove tag", "unsigned tag; unsigned long long n;", "unsigned long long n;")
+        if "unsigned tag; unsigned long long n;" in s:
+            yield "remove tag and initializers", (s.replace("unsigned tag; unsigned long long n;", "unsigned long long n;")
+                .replace("{8, 1}", "{1}").replace("{8, 0}", "{0}")
+                .replace("{8, inc}", "{inc}").replace("{8, 65535}", "{65535}"))
+        yield from edit("remove numeric update", "    p.n = 65535;\n", "")
+        yield from edit("use direct second value", "    p.n = 65535;", "    p = {8, 65535};")
+        yield from edit("combine two maxima", "    left = max(left, p);\n    return max(left, s).n;", "    return max(max(left, p), s).n;")
+        yield from edit("return selected field", "    return max(left, s).n;", "    V selected = max(left, s);\n    return selected.n;")
+        yield from edit("drop argument name", "V p, V s, V inc)", "V p, V s, V)")
+        yield from edit("remove noinline macro", "NOINLINE unsigned long long result", "unsigned long long result")
+        if "NOINLINE" not in s.replace("#define NOINLINE", ""):
+            yield from regex("drop noinline definition", r"#ifdef _MSC_VER\n#define NOINLINE __declspec\(noinline\)\n#else\n#define NOINLINE __attribute__\(\(noinline\)\)\n#endif\n", "")
 
     # No deletion touches initialization of a subsequently-read object. Each arithmetic
     # reduction below either preserves the reference answer or is rejected by /Od.

@@ -13,10 +13,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Minimize the confirmed case under MSVC 19.52
-        run: python diagnostic/toolsets.py reduce --source diagnostic/seed-reduced.cpp --out build/reduced --seconds 230 --jobs 3
+        run: python diagnostic/toolsets.py reduce --source diagnostic/reduced2.cpp --out build/reduced --seconds 230 --jobs 3
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: minimized-msvc-case
+          name: minimized-msvc-case-2
           path: build/reduced/
           retention-days: 21
